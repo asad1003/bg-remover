@@ -1,0 +1,885 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Pro BG Remover (No API • Stable • Auto-Fix) — WebGL Safe</title>
+
+  <!-- People mode (MediaPipe) -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/selfie_segmentation.js"></script>
+
+  <style>
+    :root{
+      --bg:#ffffff;
+      --text:#2b2b2b;
+      --muted:#6b6b6b;
+      --blue:#1877f2;
+      --card:#ffffff;
+      --shadow:0 16px 40px rgba(0,0,0,.10);
+      --radius:28px;
+      --border:rgba(0,0,0,.08);
+    }
+
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial;
+      background:var(--bg);
+      color:var(--text);
+      padding:22px;
+    }
+
+    .wrap{
+      width:min(1200px,100%);
+      margin:0 auto;
+      min-height:calc(100vh - 44px);
+      display:grid;
+      grid-template-columns: 1.1fr .9fr;
+      gap:48px;
+      align-items:center;
+    }
+
+    /* LEFT HERO */
+    .hero{ padding:6px 0; }
+    .heroTop{ display:flex; align-items:flex-start; gap:16px; margin-bottom:18px; }
+    .heroImg{ width:210px; max-width:55%; height:auto; display:block; }
+
+    h1{
+      margin:0 0 18px 0;
+      font-size: clamp(44px, 5.2vw, 74px);
+      line-height: 1.02;
+      letter-spacing: -0.02em;
+      font-weight: 900;
+      color:#3a3a3a;
+    }
+
+    .sub{
+      display:flex;
+      align-items:center;
+      gap:10px;
+      font-size:18px;
+      color:#3f3f3f;
+      font-weight:700;
+    }
+    .badge{
+      display:inline-flex;
+      align-items:center;
+      justify-content:center;
+      padding:6px 12px;
+      border-radius:999px;
+      background:#e9f2ff;
+      color:var(--blue);
+      font-weight:900;
+      font-size:14px;
+    }
+
+    .status{
+      margin-top:16px;
+      color:var(--muted);
+      font-size:13px;
+      line-height:1.35;
+      white-space:pre-wrap;
+    }
+
+    .bar{
+      margin-top:10px;
+      height:10px;
+      border-radius:999px;
+      border:1px solid var(--border);
+      background:#f3f4f6;
+      overflow:hidden;
+    }
+    .bar>div{
+      height:100%;
+      width:0%;
+      background:rgba(24,119,242,.55);
+    }
+
+    /* Buttons + controls */
+    .row{ display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+
+    .btn{
+      border:1px solid rgba(0,0,0,.12);
+      background:#fff;
+      color:#111;
+      padding:10px 12px;
+      border-radius:12px;
+      cursor:pointer;
+      font-weight:900;
+    }
+    .btn.primary{
+      background:rgba(24,119,242,.10);
+      border-color:rgba(24,119,242,.25);
+      color:#0b3ea8;
+    }
+    .btn:disabled{ opacity:.45; cursor:not-allowed; }
+
+    .advanced{
+      margin-top:18px;
+      padding-top:14px;
+      border-top:1px solid rgba(0,0,0,.08);
+      display:grid;
+      gap:12px;
+    }
+    label{
+      font-size:13px;
+      color:#6b7280;
+      display:flex;
+      justify-content:space-between;
+      margin:0 0 6px;
+      font-weight:700;
+    }
+    input[type=range], select{ width:100%; }
+    select{
+      padding:10px 12px;
+      border-radius:12px;
+      border:1px solid rgba(0,0,0,.12);
+      background:#fff;
+      color:#111;
+      font-weight:700;
+    }
+    .hint{ color:#6b7280; font-size:12px; line-height:1.35; }
+
+    /* RIGHT PANEL */
+    .panel{
+      background:var(--card);
+      border-radius:var(--radius);
+      box-shadow:var(--shadow);
+      padding:34px 28px;
+      border:1px solid rgba(0,0,0,.06);
+    }
+
+    .uploadCard{
+      width:100%;
+      min-height:340px;
+      border-radius:26px;
+      background:#fff;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      position:relative;
+      border: 1px solid rgba(0,0,0,.06);
+    }
+
+    .uibox{
+      width:100%;
+      max-width:420px;
+      text-align:center;
+      padding:22px 12px;
+    }
+
+    .uploadBtn{
+      appearance:none;
+      border:none;
+      background:var(--blue);
+      color:#fff;
+      font-weight:900;
+      font-size:20px;
+      padding:14px 22px;
+      border-radius:999px;
+      cursor:pointer;
+      min-width:220px;
+      box-shadow:0 10px 20px rgba(24,119,242,.20);
+      transition:transform .12s ease, filter .12s ease;
+    }
+    .uploadBtn:hover{ transform:translateY(-1px); filter:brightness(1.02); }
+    .uploadBtn:active{ transform:translateY(0); }
+
+    .orText{ margin:18px 0 6px; color:#5a5a5a; font-size:16px; font-weight:800; }
+    .mini{ margin:0; color:#8a8a8a; font-size:12px; font-weight:700; }
+
+    /* Hidden but clickable in upload box */
+    #imgFile{
+      position:absolute;
+      inset:0;
+      opacity:0;
+      cursor:pointer;
+    }
+
+    .preview{
+      margin-top:18px;
+      display:grid;
+      grid-template-columns:1fr 1fr;
+      gap:12px;
+    }
+    .card{
+      border:1px solid rgba(0,0,0,.08);
+      border-radius:16px;
+      overflow:hidden;
+      background:#fff;
+    }
+    .card header{
+      padding:10px 12px;
+      color:#6b7280;
+      font-size:13px;
+      border-bottom:1px solid rgba(0,0,0,.08);
+      display:flex;
+      justify-content:space-between;
+      gap:10px;
+      font-weight:700;
+    }
+    canvas{
+      width:100%;
+      height:auto;
+      display:block;
+      background:
+        linear-gradient(45deg, rgba(0,0,0,.06) 25%, transparent 25%, transparent 75%, rgba(0,0,0,.06) 75%),
+        linear-gradient(45deg, rgba(0,0,0,.06) 25%, transparent 25%, transparent 75%, rgba(0,0,0,.06) 75%);
+      background-size:18px 18px;
+      background-position:0 0,9px 9px;
+    }
+
+    @media (max-width: 980px){
+      body{ padding:16px; }
+      .wrap{ grid-template-columns:1fr; gap:22px; min-height:auto; }
+      .hero{ text-align:center; }
+      .heroTop{ justify-content:center; }
+      .sub{ justify-content:center; }
+      .preview{ grid-template-columns:1fr; }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="wrap">
+
+    <!-- LEFT -->
+    <section class="hero">
+      <div class="heroTop">
+        <img class="heroImg"
+             src="https://images.unsplash.com/photo-1520975916090-3105956dac38?q=80&w=800&auto=format&fit=crop"
+             alt="Hero" />
+      </div>
+
+      <h1>Remove Image<br/>Background</h1>
+
+      <div class="sub">
+        <span>100% Automatically and</span>
+        <span class="badge">Free</span>
+      </div>
+
+      <div class="status" id="status">Upload an image. If file:/// fails, run via localhost (python -m http.server).</div>
+      <div class="bar"><div id="prog"></div></div>
+
+      <div class="row" style="margin-top:14px">
+        <button id="run" class="btn primary" disabled>Remove BG</button>
+        <button id="download" class="btn" disabled>Download PNG</button>
+        <button id="reset" class="btn" disabled>Reset</button>
+      </div>
+
+      <div class="advanced">
+        <div>
+          <label><span>Process max side</span><span id="maxVal">768</span></label>
+          <input id="maxSide" type="range" min="512" max="1536" step="64" value="768">
+        </div>
+
+        <div>
+          <label><span>Edge feather (blur)</span><span id="blurVal">6</span></label>
+          <input id="blur" type="range" min="0" max="20" step="1" value="6">
+        </div>
+
+        <div>
+          <label><span>Mask threshold</span><span id="thrVal">0.55</span></label>
+          <input id="threshold" type="range" min="0.10" max="0.95" step="0.01" value="0.55">
+        </div>
+
+        <div>
+          <label><span>Product normalization</span><span id="presetVal">AUTO</span></label>
+          <select id="preset">
+            <option value="auto" selected>Auto</option>
+            <option value="imagenet">ImageNet mean/std (RMBG/U2Net common)</option>
+            <option value="minus1to1">-1..1 (MODNet common)</option>
+            <option value="zeroone">0..1</option>
+          </select>
+          <div class="hint" style="margin-top:8px">
+            Product (shoe/bag/phone) এর জন্য .onnx model select করতে হবে। Speed-friendly: U2Net (320).
+          </div>
+          <div class="hint" id="webglHint" style="margin-top:8px"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT -->
+    <section class="panel">
+      <div class="uploadCard" id="drop">
+        <div class="uibox">
+          <button class="uploadBtn" id="uploadBtn" type="button">Upload Image</button>
+          <div class="orText">or drop a file,</div>
+          <p class="mini">paste image or URL</p>
+          <input id="imgFile" type="file" accept="image/*"/>
+        </div>
+      </div>
+
+      <div style="margin-top:16px">
+        <div class="row" style="justify-content:space-between">
+          <div class="badge" style="background:#f3f4f6;color:#374151">ONNX model (Product)</div>
+          <div id="modelMeta" style="color:#6b7280;font-size:12px;font-weight:700"></div>
+        </div>
+        <div style="margin-top:10px">
+          <input id="onnxFile" type="file" accept=".onnx"
+                 style="width:100%; padding:10px 12px; border-radius:12px; border:1px solid rgba(0,0,0,.12); background:#fff; color:#111; font-weight:700;"/>
+        </div>
+      </div>
+
+      <div class="preview">
+        <div class="card">
+          <header><span>Original</span><span id="origInfo"></span></header>
+          <canvas id="orig"></canvas>
+        </div>
+
+        <div class="card">
+          <header><span>Output (Transparent)</span><span id="outInfo"></span></header>
+          <canvas id="out"></canvas>
+        </div>
+      </div>
+
+      <img id="img" style="display:none" alt="">
+      <canvas id="mask" style="display:none"></canvas>
+    </section>
+
+  </div>
+
+  <script>
+    // Upload button triggers file picker
+    const uploadBtn = document.getElementById("uploadBtn");
+    const imgFileEl = document.getElementById("imgFile");
+    if(uploadBtn && imgFileEl){
+      uploadBtn.addEventListener("click", ()=> imgFileEl.click());
+    }
+  </script>
+
+  <script>
+  (() => {
+    const statusEl = document.getElementById("status");
+    const webglHintEl = document.getElementById("webglHint");
+
+    // Show real errors
+    window.addEventListener("error", (e)=> {
+      statusEl.textContent = "JS Error:\n" + (e.message || "unknown") + "\n(Use localhost if file:///)";
+    });
+    window.addEventListener("unhandledrejection", (e)=> {
+      statusEl.textContent = "Promise Error:\n" + (e.reason?.message || e.reason || "unknown") + "\n(Use localhost if file:///)";
+    });
+
+    // ✅ WebGL check (prevents createTexture crash)
+    function hasWebGL(){
+      try{
+        const c = document.createElement("canvas");
+        return !!(c.getContext("webgl") || c.getContext("experimental-webgl"));
+      }catch(_){ return false; }
+    }
+    const webglOk = hasWebGL();
+    if(!webglOk){
+      webglHintEl.textContent =
+        "WebGL disabled → People mode (MediaPipe) will be skipped to avoid createTexture error. " +
+        "Use Product mode by selecting an ONNX model, or enable Chrome hardware acceleration.";
+    } else {
+      webglHintEl.textContent = "WebGL OK ✅ People mode available for portrait photos.";
+    }
+
+    // ---------------- Worker (WASM only, stable) ----------------
+    const workerCode = `
+      let ort = null;
+      let session = null;
+      let inputName = null;
+      let outputName = null;
+
+      function post(type, payload){ self.postMessage({type, ...payload}); }
+      function sigmoid(x){ return 1/(1+Math.exp(-x)); }
+
+      async function ensureOrt(){
+        if(ort) return;
+        importScripts("https://cdn.jsdelivr.net/npm/onnxruntime-web/dist/ort.min.js");
+        ort = self.ort;
+        ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web/dist/";
+      }
+
+      function preprocessNCHW(rgba, w, h, preset){
+        const area = w*h;
+        const out = new Float32Array(1*3*area);
+        const mean = [0.485,0.456,0.406];
+        const std  = [0.229,0.224,0.225];
+
+        let p=0;
+        for(let i=0;i<rgba.length;i+=4){
+          const r=rgba[i], g=rgba[i+1], b=rgba[i+2];
+          let fr, fg, fb;
+
+          if(preset==="imagenet"){
+            fr=(r/255-mean[0])/std[0]; fg=(g/255-mean[1])/std[1]; fb=(b/255-mean[2])/std[2];
+          } else if(preset==="minus1to1"){
+            fr=r/127.5-1; fg=g/127.5-1; fb=b/127.5-1;
+          } else { // zeroone
+            fr=r/255; fg=g/255; fb=b/255;
+          }
+
+          out[p]=fr; out[p+area]=fg; out[p+2*area]=fb;
+          p++;
+        }
+        return out;
+      }
+
+      function toMaskBytes(maskTensor){
+        const shape = maskTensor.dims;
+        const data = maskTensor.data;
+
+        let H,W;
+        if(shape.length===4){ H=shape[2]; W=shape[3]; }
+        else if(shape.length===3){ H=shape[1]; W=shape[2]; }
+        else if(shape.length===2){ H=shape[0]; W=shape[1]; }
+        else throw new Error("Unsupported output dims: " + JSON.stringify(shape));
+
+        // detect logits
+        let min=Infinity,max=-Infinity;
+        const n=H*W;
+        for(let i=0;i<n;i++){ const v=data[i]; if(v<min)min=v; if(v>max)max=v; }
+        const logits = (min < -0.05 || max > 1.05);
+
+        const out = new Uint8ClampedArray(n);
+        for(let i=0;i<n;i++){
+          let v = data[i];
+          if(logits) v = sigmoid(v);
+          if(v<0)v=0; if(v>1)v=1;
+          out[i] = Math.round(v*255);
+        }
+        return {mask: out, H, W};
+      }
+
+      self.onmessage = async (e) => {
+        const msg = e.data || {};
+        try{
+          if(msg.type==="load_model"){
+            await ensureOrt();
+            post("progress",{p:8,text:"Creating ONNX session (WASM)..."});
+            session = await ort.InferenceSession.create(msg.modelBytes, { executionProviders: ["wasm"] });
+            inputName = session.inputNames[0];
+            outputName = session.outputNames[0];
+
+            // detect input dims if static NCHW
+            let inW=320, inH=320;
+            const meta = session.inputMetadata[inputName];
+            const dims = meta?.dimensions;
+            if(Array.isArray(dims) && dims.length===4){
+              if(Number.isFinite(dims[2])) inH = dims[2];
+              if(Number.isFinite(dims[3])) inW = dims[3];
+            }
+
+            post("session_ready",{inW, inH});
+            return;
+          }
+
+          if(msg.type==="infer"){
+            if(!session) throw new Error("Session not loaded");
+            const t0 = performance.now();
+
+            post("progress",{p:20,text:"Preprocessing..."});
+            const chw = preprocessNCHW(msg.rgba, msg.w, msg.h, msg.preset);
+            const inputTensor = new ort.Tensor("float32", chw, [1,3,msg.h,msg.w]);
+
+            const feeds = {}; feeds[inputName] = inputTensor;
+            post("progress",{p:50,text:"Running inference..."});
+            const results = await session.run(feeds);
+
+            post("progress",{p:80,text:"Postprocessing mask..."});
+            const out = toMaskBytes(results[outputName]);
+
+            const t1 = performance.now();
+            post("infer_done",{...out, elapsedMs: Math.round(t1-t0)});
+            return;
+          }
+        }catch(err){
+          post("error",{message: err?.message || String(err)});
+        }
+      };
+    `;
+    const worker = new Worker(URL.createObjectURL(new Blob([workerCode], {type:"application/javascript"})));
+
+    // ---------------- UI refs ----------------
+    const imgFile = document.getElementById('imgFile');
+    const onnxFile = document.getElementById('onnxFile');
+    const drop = document.getElementById('drop');
+    const progEl = document.getElementById('prog');
+    const modelMeta = document.getElementById('modelMeta');
+
+    const runBtn = document.getElementById('run');
+    const dlBtn = document.getElementById('download');
+    const resetBtn = document.getElementById('reset');
+
+    const maxSideEl = document.getElementById('maxSide');
+    const blurEl = document.getElementById('blur');
+    const thrEl = document.getElementById('threshold');
+    const presetEl = document.getElementById('preset');
+
+    const maxVal = document.getElementById('maxVal');
+    const blurVal = document.getElementById('blurVal');
+    const thrVal = document.getElementById('thrVal');
+    const presetVal = document.getElementById('presetVal');
+
+    const origCanvas = document.getElementById('orig');
+    const outCanvas = document.getElementById('out');
+    const maskCanvas = document.getElementById('mask');
+    const img = document.getElementById('img');
+
+    const origCtx = origCanvas.getContext('2d', {willReadFrequently:true});
+    const outCtx  = outCanvas.getContext('2d', {willReadFrequently:true});
+    const maskCtx = maskCanvas.getContext('2d', {willReadFrequently:true});
+
+    const origInfo = document.getElementById('origInfo');
+    const outInfo  = document.getElementById('outInfo');
+
+    // state
+    let hasImage=false, ready=false, running=false;
+    let selfieSeg=null;
+
+    let onnxReady=false, onnxInW=320, onnxInH=320;
+    let pendingResolve=null, pendingReject=null;
+
+    function setStatus(t){ statusEl.textContent = t; }
+    function setProg(p){ progEl.style.width = Math.max(0,Math.min(100,p))+"%"; }
+    function fitCanvas(c,w,h){ c.width=w; c.height=h; }
+
+    function setButtons(){
+      const canRun = hasImage && (onnxReady || hasWebGL());
+      runBtn.disabled = !canRun || running;
+      resetBtn.disabled = !hasImage || running;
+      dlBtn.disabled = !ready || running;
+    }
+
+    function getProcessSize(){
+      const maxSide = parseInt(maxSideEl.value,10);
+      const w=img.naturalWidth, h=img.naturalHeight;
+      const m=Math.max(w,h);
+      if(m<=maxSide) return {pw:w, ph:h};
+      const s=maxSide/m;
+      return {pw:Math.round(w*s), ph:Math.round(h*s)};
+    }
+
+    function drawOriginal(){
+      fitCanvas(origCanvas, img.naturalWidth, img.naturalHeight);
+      origCtx.clearRect(0,0,origCanvas.width,origCanvas.height);
+      origCtx.drawImage(img,0,0);
+      origInfo.textContent = `${img.naturalWidth}×${img.naturalHeight}`;
+    }
+
+    function applyAlphaMask(imageData, maskData, threshold){
+      const o=imageData.data, m=maskData.data;
+      for(let i=0;i<o.length;i+=4){
+        const mv=m[i]/255;
+        o[i+3]=(mv>=threshold)?o[i+3]:0;
+      }
+      return imageData;
+    }
+
+    function renderMaskFromBytes(maskBytes, mw, mh, targetW, targetH){
+      const small=document.createElement("canvas");
+      small.width=mw; small.height=mh;
+      const sctx=small.getContext("2d",{willReadFrequently:true});
+      const im=sctx.createImageData(mw,mh);
+      for(let i=0;i<mw*mh;i++){
+        const v=maskBytes[i];
+        im.data[i*4+0]=v; im.data[i*4+1]=v; im.data[i*4+2]=v; im.data[i*4+3]=255;
+      }
+      sctx.putImageData(im,0,0);
+
+      fitCanvas(maskCanvas, targetW, targetH);
+      maskCtx.save();
+      maskCtx.clearRect(0,0,targetW,targetH);
+      const blur=parseInt(blurEl.value,10);
+      maskCtx.filter = blur>0 ? `blur(${blur}px)` : "none";
+      maskCtx.drawImage(small,0,0,targetW,targetH);
+      maskCtx.restore();
+    }
+
+    function upscaleToOutput(outSmall){
+      fitCanvas(outCanvas, img.naturalWidth, img.naturalHeight);
+      outCtx.clearRect(0,0,outCanvas.width,outCanvas.height);
+      outCtx.imageSmoothingEnabled=true;
+      outCtx.drawImage(outSmall,0,0,outCanvas.width,outCanvas.height);
+      outInfo.textContent="PNG • transparent";
+      ready=true;
+      setButtons();
+    }
+
+    // -------- People (MediaPipe) with WebGL guard --------
+    function ensurePeopleModel(){
+      if(selfieSeg) return;
+      selfieSeg = new SelfieSegmentation({
+        locateFile: (f)=>`https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/${f}`
+      });
+      selfieSeg.setOptions({ modelSelection:1, selfieMode:false });
+      selfieSeg.onResults(onPeopleResults);
+    }
+
+    async function runPeople(){
+      if(!hasWebGL()){
+        setProg(0);
+        setStatus(
+          "WebGL disabled → People mode skipped (prevents createTexture error).\n" +
+          "To enable People mode: Chrome Settings → System → Hardware Acceleration ON → Relaunch.\n" +
+          "Or use Product mode: select an ONNX model."
+        );
+        return;
+      }
+      ensurePeopleModel();
+      setProg(10);
+      setStatus("People: running fast segmentation...");
+      await selfieSeg.send({image: img});
+    }
+
+    function onPeopleResults(results){
+      const {pw,ph} = getProcessSize();
+
+      const buf=document.createElement("canvas");
+      buf.width=pw; buf.height=ph;
+      const bctx=buf.getContext("2d",{willReadFrequently:true});
+      bctx.drawImage(img,0,0,pw,ph);
+
+      fitCanvas(maskCanvas,pw,ph);
+      maskCtx.save();
+      maskCtx.clearRect(0,0,pw,ph);
+      const blur=parseInt(blurEl.value,10);
+      maskCtx.filter = blur>0 ? `blur(${blur}px)` : "none";
+      maskCtx.drawImage(results.segmentationMask,0,0,pw,ph);
+      maskCtx.restore();
+
+      const outSmall=document.createElement("canvas");
+      outSmall.width=pw; outSmall.height=ph;
+      const os=outSmall.getContext("2d",{willReadFrequently:true});
+      os.drawImage(buf,0,0);
+
+      const thr=parseFloat(thrEl.value);
+      const odata=os.getImageData(0,0,pw,ph);
+      const mdata=maskCtx.getImageData(0,0,pw,ph);
+      os.putImageData(applyAlphaMask(odata,mdata,thr),0,0);
+
+      setProg(95);
+      upscaleToOutput(outSmall);
+      setProg(100);
+      setStatus("Done (People). Download PNG ✅");
+    }
+
+    // -------- Product (ONNX) --------
+    async function loadOnnx(file){
+      setProg(0);
+      setStatus("Loading ONNX model (WASM stable)...");
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      worker.postMessage({type:"load_model", modelBytes: bytes});
+    }
+
+    async function runProductOnce(preset){
+      if(!onnxReady) throw new Error("ONNX model not loaded");
+
+      const {pw,ph}=getProcessSize();
+
+      const proc=document.createElement("canvas");
+      proc.width=pw; proc.height=ph;
+      const pctx=proc.getContext("2d",{willReadFrequently:true});
+      pctx.drawImage(img,0,0,pw,ph);
+
+      const inC=document.createElement("canvas");
+      inC.width=onnxInW; inC.height=onnxInH;
+      const ictx=inC.getContext("2d",{willReadFrequently:true});
+      ictx.drawImage(proc,0,0,onnxInW,onnxInH);
+      const rgba=ictx.getImageData(0,0,onnxInW,onnxInH).data;
+
+      setProg(25);
+      setStatus("Product: inference running (worker)...");
+      const promise = new Promise((resolve,reject)=>{ pendingResolve=resolve; pendingReject=reject; });
+      worker.postMessage({type:"infer", rgba, w:onnxInW, h:onnxInH, preset});
+      const res = await promise;
+
+      setProg(80);
+      renderMaskFromBytes(res.mask, res.W, res.H, pw, ph);
+
+      const outSmall=document.createElement("canvas");
+      outSmall.width=pw; outSmall.height=ph;
+      const os=outSmall.getContext("2d",{willReadFrequently:true});
+      os.drawImage(proc,0,0);
+
+      const thr=parseFloat(thrEl.value);
+      const odata=os.getImageData(0,0,pw,ph);
+      const mdata=maskCtx.getImageData(0,0,pw,ph);
+      os.putImageData(applyAlphaMask(odata,mdata,thr),0,0);
+
+      setProg(95);
+      upscaleToOutput(outSmall);
+      setProg(100);
+      setStatus(`Done (Product). Inference: ${res.elapsedMs}ms. Download PNG ✅`);
+    }
+
+    // ✅ Auto pick mode (WebGL-safe)
+    function autoPickMode(){
+      if(!hasWebGL()){
+        return onnxReady ? "product" : "need_onnx";
+      }
+      if(!onnxReady) return "people";
+      const w=img.naturalWidth, h=img.naturalHeight;
+      const portraitish = h>=w && (h/w>=1.1);
+      return portraitish ? "people" : "product";
+    }
+
+    // ✅ Auto-fix runner
+    async function runWithAutoFix(){
+      if(running) return;
+      running=true; ready=false; setButtons();
+
+      try{
+        setProg(5);
+        const mode = autoPickMode();
+
+        if(mode === "need_onnx"){
+          setProg(0);
+          setStatus(
+            "WebGL disabled → People mode blocked (createTexture error prevented).\n" +
+            "Please select an ONNX model to use Product mode.\n" +
+            "Or enable Chrome Hardware Acceleration and restart."
+          );
+          return;
+        }
+
+        if(mode === "people"){
+          await runPeople();
+          return;
+        }
+
+        // Product auto-fix ladder
+        const maxSteps=[parseInt(maxSideEl.value,10),768,640,512].filter((v,i,a)=>a.indexOf(v)===i);
+        const presetSteps = (presetEl.value==="auto")
+          ? ["imagenet","minus1to1","zeroone"]
+          : [presetEl.value,"imagenet","minus1to1","zeroone"].filter((v,i,a)=>a.indexOf(v)===i);
+
+        for(const ms of maxSteps){
+          maxSideEl.value=String(ms); maxVal.textContent=String(ms);
+          for(const pr of presetSteps){
+            try{
+              presetEl.value=pr; presetVal.textContent=pr.toUpperCase();
+              setStatus(`Auto-Fix: Trying Product maxSide=${ms}, preset=${pr}...`);
+              await runProductOnce(pr);
+              return;
+            }catch(e){
+              console.error(e);
+            }
+          }
+        }
+
+        // fallback: if webgl ok try people, else show message
+        if(hasWebGL()){
+          setStatus("Auto-Fix: Product failed, falling back to People...");
+          await runPeople();
+        } else {
+          setProg(0);
+          setStatus("Auto-Fix failed. Try smaller maxSide (512) and a smaller ONNX model (U2Net-320).");
+        }
+
+      } finally {
+        running=false;
+        setButtons();
+      }
+    }
+
+    // Worker events
+    worker.onmessage = (e)=>{
+      const msg=e.data||{};
+      if(msg.type==="progress"){ setProg(msg.p||0); if(msg.text) setStatus(msg.text); }
+      if(msg.type==="session_ready"){
+        onnxReady=true;
+        onnxInW=msg.inW||320; onnxInH=msg.inH||320;
+        modelMeta.textContent = `WASM • ${onnxInW}×${onnxInH}`;
+        setProg(30);
+        setStatus("ONNX ready ✅ (Product supported)");
+        setButtons();
+      }
+      if(msg.type==="infer_done"){
+        pendingResolve?.(msg);
+        pendingResolve=null; pendingReject=null;
+      }
+      if(msg.type==="error"){
+        pendingReject?.(new Error(msg.message||"unknown"));
+        pendingResolve=null; pendingReject=null;
+        setProg(0);
+        setStatus("Worker error: " + (msg.message||"unknown") + "\nTip: run via localhost, and use smaller model (U2Net-320).");
+      }
+    };
+
+    // file handlers
+    function handleImage(file){
+      if(!file || !file.type.startsWith("image/")) return;
+      const url=URL.createObjectURL(file);
+      img.onload=()=>{
+        URL.revokeObjectURL(url);
+        hasImage=true; ready=false;
+        drawOriginal();
+        outCtx.clearRect(0,0,outCanvas.width,outCanvas.height);
+        outInfo.textContent="";
+        setProg(0);
+        setStatus("Image loaded. Click Remove BG.");
+        setButtons();
+      };
+      img.src=url;
+    }
+
+    imgFile.addEventListener("change", e=>handleImage(e.target.files?.[0]));
+    onnxFile.addEventListener("change", async e=>{
+      const f=e.target.files?.[0];
+      if(!f) return;
+      await loadOnnx(f);
+    });
+
+    // drag & drop on upload card
+    ["dragenter","dragover"].forEach(ev=>{
+      drop.addEventListener(ev,(e)=>{e.preventDefault();});
+    });
+    ["dragleave","drop"].forEach(ev=>{
+      drop.addEventListener(ev,(e)=>{e.preventDefault();});
+    });
+    drop.addEventListener("drop",(e)=>handleImage(e.dataTransfer.files?.[0]));
+
+    // buttons
+    runBtn.addEventListener("click", runWithAutoFix);
+    resetBtn.addEventListener("click", ()=>{
+      hasImage=false; ready=false;
+      img.src=""; imgFile.value="";
+      origCtx.clearRect(0,0,origCanvas.width,origCanvas.height);
+      outCtx.clearRect(0,0,outCanvas.width,outCanvas.height);
+      origInfo.textContent=""; outInfo.textContent="";
+      setProg(0);
+      setStatus("Upload an image to start.");
+      setButtons();
+    });
+    dlBtn.addEventListener("click", ()=>{
+      outCanvas.toBlob((blob)=>{
+        if(!blob) return;
+        const a=document.createElement("a");
+        const url=URL.createObjectURL(blob);
+        a.href=url; a.download="bg-removed.png";
+        document.body.appendChild(a); a.click(); a.remove();
+        URL.revokeObjectURL(url);
+      },"image/png");
+    });
+
+    // UI labels
+    maxSideEl.addEventListener("input", ()=>{ maxVal.textContent=maxSideEl.value; ready=false; setButtons(); });
+    blurEl.addEventListener("input", ()=>{ blurVal.textContent=blurEl.value; ready=false; setButtons(); });
+    thrEl.addEventListener("input", ()=>{ thrVal.textContent=thrEl.value; ready=false; setButtons(); });
+    presetEl.addEventListener("change", ()=>{ presetVal.textContent=presetEl.value.toUpperCase(); ready=false; setButtons(); });
+
+    // init
+    setProg(0);
+    maxVal.textContent=maxSideEl.value;
+    blurVal.textContent=blurEl.value;
+    thrVal.textContent=thrEl.value;
+    presetVal.textContent=presetEl.value.toUpperCase();
+    setButtons();
+
+    // Helpful message at start if WebGL missing
+    if(!hasWebGL()){
+      setStatus(
+        "WebGL disabled → People mode is OFF (createTexture error prevented).\n" +
+        "To remove background now: select an ONNX model (Product) and upload an image.\n" +
+        "To enable People mode: Chrome Settings → System → Hardware Acceleration ON → Relaunch."
+      );
+    }
+  })();
+  </script>
+</body>
+</html>
